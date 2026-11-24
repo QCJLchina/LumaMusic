@@ -82,6 +82,8 @@ $compileArgs = @(
     (Join-Path $vendor 'bassmix\c\x64\bassmix.lib'),
     # 静态链接 C++ 运行库：否则产物依赖 libwinpthread-1.dll / libstdc++-6.dll，
     # 而 audio-bin 目录只放 BASS 的几个 DLL，加载时会直接失败。
+    # CoInitializeEx（WASAPI 需要 COM 初始化）来自 ole32。
+    '-lole32',
     '-static', '-static-libgcc', '-static-libstdc++'
 )
 

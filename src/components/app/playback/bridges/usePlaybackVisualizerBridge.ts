@@ -16,6 +16,7 @@ import {
 } from '../../../../stores/motionSignals';
 import { getTransitionHandoffProgress } from '../../../../services/automix/transitionCue';
 import { useLumaAudioStore } from '../../../../stores/useLumaAudioStore';
+import { sampleLumaEngineClock } from '../../../../services/lumaEngineClock';
 import { analyserBinHz } from '../../../../services/analyserContract';
 import { omni } from '../../../../services/onlineMusic/omni';
 import { tickBeatFx } from '../../../../services/beatFx/beatFxLive';
@@ -34,9 +35,10 @@ const HELD_TICK_MS = 250;
 
 /**
  * How often the frame loop asks the main process for the engine's spectrum while the native engine
- * owns the output. The engine recomputes its own frame at about 30 Hz; asking faster only adds IPC.
+ * owns the output. The engine computes a new frame about every 30ms of audio, so asking faster only
+ * adds IPC and base64 work without producing a fresher band set.
  */
-const ENGINE_SPECTRUM_POLL_MS = 30;
+const ENGINE_SPECTRUM_POLL_MS = 33;
 
 type UsePlaybackVisualizerBridgeParams = {
 
@@ -347,11 +349,16 @@ export function usePlaybackVisualizerBridge({
 
         if (engineOwnsOutput) {
             // 引擎接管时进度属于引擎：`audioElement.currentTime` 是网页那一份从 0 开始的解码位置，
-            // 引擎从落盘文件读，两者起点和推进都不同。currentTime 已经由音频桥按引擎时钟写入，
-            // 这里只读不写，歌词时间在它之上加偏移，否则每帧把动画拽回网页元素的位置。
+            // 引擎从落盘文件读，两者起点和推进都不同。这里按引擎时钟锚点在每帧内插外推，
+            // 让动画与逐字歌词以显示刷新率连续推进，避免 50ms 轮询阶梯跳变。
             const enginePlaying = useLumaAudioStore.getState().isLumaPlaying;
-            const time = currentTime.get();
+            let time = currentTime.get();
             if (enginePlaying && !backgroundHold) {
+                const extrapolated = sampleLumaEngineClock(performance.now(), duration);
+                if (extrapolated !== null) {
+                    time = extrapolated;
+                    currentTime.set(extrapolated);
+                }
                 const effectiveLyricTime = time + lyricClipStartSec(audioElement) - displayOffsetMsRef.current / 1000;
                 showLyricTime(effectiveLyricTime);
                 if (lyrics) {
@@ -420,7 +427,9 @@ export function usePlaybackVisualizerBridge({
         }
 
         if (beatFxWantedRef.current && !backgroundHold) {
-            tickBeatFx(isActuallyPlaying ? audioElement : null, analyserRef.current?.context);
+            const enginePlaying = engineOwnsOutput && useLumaAudioStore.getState().isLumaPlaying;
+            const beatTimeOverride = enginePlaying ? currentTime.get() : null;
+            tickBeatFx(isActuallyPlaying ? audioElement : null, analyserRef.current?.context, beatTimeOverride);
         }
 
         // While a blend holds the picture, the active deck is the incoming track: its hand-off, clock

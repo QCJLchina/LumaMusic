@@ -46,6 +46,7 @@ declare global {
     backend: number;
     underruns: number;
     gain: number;
+    latencyMs?: number;
     deviceGone: boolean;
   }
 
@@ -71,14 +72,15 @@ declare global {
   export interface LumaAudioApi {
     isAvailable: () => Promise<boolean>;
     getDevices: () => Promise<{ ok: boolean; devices: LumaAudioDevice[]; error?: string }>;
-    open: (params: LumaOpenParams) => Promise<{ ok: boolean; error?: string }>;
+    open: (params: LumaOpenParams) => Promise<{ ok: boolean; error?: string; superseded?: boolean }>;
     pause: (pauseVal: boolean) => Promise<{ ok: boolean; error?: string }>;
     fade: (target: number, seconds: number) => Promise<{ ok: boolean; error?: string }>;
     fadeWait: (target: number, seconds: number) => Promise<{ ok: boolean; error?: string }>;
-    seek: (position: number) => Promise<{ ok: boolean; error?: string }>;
+    seek: (position: number) => Promise<{ ok: boolean; error?: string; superseded?: boolean }>;
     stop: () => Promise<{ ok: boolean; error?: string }>;
     setVolume: (volume: number) => Promise<{ ok: boolean; error?: string }>;
-    getState: () => Promise<{ ok: boolean; state: Partial<LumaPlaybackState>; error?: string }>;
+    /** `state` is null when no engine is open (during an open, or after stop) - not an empty snapshot. */
+    getState: () => Promise<{ ok: boolean; state: Partial<LumaPlaybackState> | null; error?: string }>;
     /**
      * The visualiser's spectrum, taken from the engine's decoded audio (not the web deck).
      *

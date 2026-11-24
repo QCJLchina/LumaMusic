@@ -2020,7 +2020,11 @@ export default function App() {
             return;
         }
         if (typeof window !== 'undefined' && window.electron?.lumaAudio) {
-            void window.electron.lumaAudio.seek(time);
+            // 引擎的 seek 可能因为预缓冲超时失败（网络慢、远距离前跳）。失败时状态轮询会把输出
+            // 交还网页那一路，这里只留下可排查的记录，别把错误吞掉。
+            void window.electron.lumaAudio.seek(time).then(res => {
+                if (!res.ok && !res.superseded) console.warn('[LumaAudio] seek failed:', res.error);
+            });
         }
         if (audioRef.current) {
             audioRef.current.currentTime = time;

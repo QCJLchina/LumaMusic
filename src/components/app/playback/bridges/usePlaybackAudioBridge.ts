@@ -19,6 +19,7 @@ import { usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import { resolveHeardAudioEqualizerSettings } from '../../../../utils/audioEqualizerModCurve';
 import { resolveLumaForceRate, useLumaAudioStore } from '../../../../stores/useLumaAudioStore';
 import { currentTime } from '../../../../stores/motionSignals';
+import { clearLumaEngineClockSample, sampleLumaEngineClock, setLumaEngineClockSample } from '../../../../services/lumaEngineClock';
 import { PLAYBACK_FADE_SECONDS } from '../../../../services/playbackFade';
 import { mustWaitForNativeEngine } from './nativeEngineStartGate';
 import {
@@ -64,8 +65,11 @@ const DEFERRED_EQUALIZER_POLL_MS = 250;
  * How often the engine's status is polled. This one timer drives the engine clock, the duration the
  * UI shows, and the web-deck supervision that decides whether the output device can stay with the
  * engine - so its value is also the resolution of the "deck clock stopped" verdict.
+ *
+ * 33ms（约 30Hz）就够：两次轮询之间的位置由 lumaEngineClock 在帧循环里连续外推，不必靠加密轮询
+ * 来「追平」画面；而每次轮询都是一次 IPC + 一次原生状态序列化。
  */
-const ENGINE_STATUS_POLL_MS = 50;
+const ENGINE_STATUS_POLL_MS = 33;
 
 // Bridges audio element setup, autoplay, replay gain, and media caching.
 export function usePlaybackAudioBridge({
@@ -100,11 +104,12 @@ export function usePlaybackAudioBridge({
 
     // The engine's own position and when it was sampled; used to advance the UI clock between
     // status polls instead of letting it stutter by one IPC round trip.
-    const engineClockRef = useRef<{ position: number; at: number; sourceRate: number; } | null>(null);
     /** 引擎失败后的交还只做一次，避免 failed 一直为真时每轮都重做。 */
     const engineFailureHandledRef = useRef(false);
     /** 放弃设备释放这件事只提示一次，否则每次卡顿都会再弹一条。 */
     const releaseFailureNotifiedRef = useRef(false);
+    /** 连续切歌时只认最新一次原生引擎 open 的结果，避免被已取消的旧请求覆盖状态。 */
+    const nativeOpenSeqRef = useRef(0);
     const audioEqualizerSettings = useAudioSettingsStore(state => state.audioEqualizerSettings);
     // What is heard: the listener's own settings with a mod's curve over the gains (Folium 1.7). Worked out
     // here rather than in a selector, which would hand useSyncExternalStore a new object on every read.
@@ -255,6 +260,7 @@ export function usePlaybackAudioBridge({
         if (typeof window === "undefined" || !window.electron?.lumaAudio) return;
         const luma = useLumaAudioStore.getState();
         if (!luma.engineEnabled) return;
+        const openSeq = ++nativeOpenSeqRef.current;
         const localSongId = (currentSong as SongResult & { localRef?: { songId: string } })?.localRef?.songId;
         const localData = localSongId ? localSongs.find(s => s.id === localSongId) : undefined;
         // BASS only takes real files. A local track's permission lives on the renderer's file
@@ -308,6 +314,7 @@ export function usePlaybackAudioBridge({
             targetFile = staged.path;
         }
         if (!targetFile) return;
+        if (openSeq !== nativeOpenSeqRef.current) return;
         // 引擎失败时网页 <audio> 会继续出声，听起来"一切正常"——
         // 不把错误打出来用户就无从发现独占根本没打开。
         const res = await window.electron.lumaAudio.open({
@@ -322,9 +329,10 @@ export function usePlaybackAudioBridge({
             // 引擎接管时网页 fade 节点被钉在 0，淡入只能在引擎自己这边做。
             fadeIn: useAudioSettingsStore.getState().playbackFadeEnabled ? PLAYBACK_FADE_SECONDS : 0,
         });
+        if (openSeq !== nativeOpenSeqRef.current || res.superseded) return;
         useLumaAudioStore.setState({ openError: res.ok ? "" : res.error || "unknown", engineOwnsOutput: res.ok });
         // A new stream starts its clock from scratch; anything sampled from the old one is stale.
-        engineClockRef.current = null;
+        clearLumaEngineClockSample();
         // 引擎接管后，网页这一路只用来喂可视化和效果，不能再送到扬声器：
         // 否则共享模式会双份出声，独占模式下两条流还会互相抢设备。
         // 静音必须落在分析器之后的输出门，分析器才能继续拿到满幅信号；
@@ -335,6 +343,10 @@ export function usePlaybackAudioBridge({
             // 输出门仍然关着，所以这一刻网页这一路不会出声。
             await resumeWebGraph();
         } else {
+            // 新歌没起来，但旧引擎可能还在放上一首（本地文件尤其明显：没有流可以中断），
+            // 不停掉就会和交还之后出声的网页那一路同时响。这里已经确认没有更新的 open 在飞，
+            // 所以 stop 不会误伤别人。
+            if (window.electron?.lumaAudio) void window.electron.lumaAudio.stop();
             await handOutputBackToWeb();
             console.warn('[LumaAudio] native engine open failed:', res.error);
         }
@@ -375,25 +387,25 @@ export function usePlaybackAudioBridge({
             engineFailureHandledRef.current = false;
         }
 
-        if (typeof state.position === 'number' && Number.isFinite(state.position) && state.playing) {
-            // 记录引擎位置与其到达时刻：两次轮询之间由本地时钟继续推进，
-            // 歌词和动画才不会因为 IPC 的 50ms 往返而落后于声音。
-            engineClockRef.current = {
-                position: state.position,
-                at: performance.now(),
-                sourceRate: state.rate ?? 0,
-            };
-            currentTime.set(state.position);
+        const enginePlaying = Boolean(state.playing) && !state.ended && !engineFailed;
+        if (typeof state.position === 'number' && Number.isFinite(state.position) && enginePlaying) {
+            // 记录引擎位置与其到达时刻：两次轮询之间由本地时钟在帧循环中连续外推，
+            // 歌词和动画才不会因为 IPC 往返而阶梯跳变或落后于声音。
+            const now = performance.now();
+            setLumaEngineClockSample(state.position, now);
+            const duration = usePlaybackStore.getState().duration;
+            const next = sampleLumaEngineClock(now, duration);
+            if (next !== null) currentTime.set(next);
             // 设备释放与 deck 时钟看护都在 webOutputOwnership 里；这里只负责每轮驱动一次，
             // 并在它放弃释放时给用户一条提示（否则「独占没生效」只有开发者日志里能看到）。
             if (superviseWebGraph(audioRef.current, ENGINE_STATUS_POLL_MS) && !releaseFailureNotifiedRef.current) {
                 releaseFailureNotifiedRef.current = true;
                 setStatusMsg({ type: 'info', text: t('status.exclusiveDeviceBusy') });
             }
-        } else if (state.playing === false) {
-            // Paused or ended: stop extrapolating, and take the engine's final position
-            // so the picture settles where the sound actually stopped.
-            engineClockRef.current = null;
+        } else if (state.playing === false || state.ended || engineFailed) {
+            // 暂停、播完或引擎已失败：停止外推。播完/失败时引擎报的 playing 仍是 true
+            // （它只在 pause/resume 里改），所以这两个条件必须显式列进来，否则时钟会一直往前跑。
+            clearLumaEngineClockSample();
             if (typeof state.position === 'number' && Number.isFinite(state.position)) {
                 currentTime.set(state.position);
             }
@@ -406,8 +418,8 @@ export function usePlaybackAudioBridge({
     useEffect(() => {
         const lumaAudio = typeof window !== "undefined" ? window.electron?.lumaAudio : undefined;
         if (!lumaAudio) return;
-        // 只有输出相关的设置才重开引擎：轮询每 50ms 写一次 playbackState（播放位置），
-        // 无差别订阅等于每秒 20 次重开独占设备，直接把主进程和 UI 冻住。
+        // 只有输出相关的设置才重开引擎：轮询每 33ms 写一次 playbackState（播放位置），
+        // 无差别订阅等于每秒 30 次重开独占设备，直接把主进程和 UI 冻住。
         let lastConfig = '';
         let configDirty = false;
         let reopening = false;
@@ -439,7 +451,7 @@ export function usePlaybackAudioBridge({
                     // WASAPI 独占句柄不放手时切共享/换率也会被拒。只靠 luma_open 内部的
                     // reset 已经太晚——新后端在那之前就开始要设备了。
                     await window.electron?.lumaAudio?.stop();
-                    engineClockRef.current = null;
+                    clearLumaEngineClockSample();
                     await openNativeEngine(currentTime.get());
                 } else {
                     await window.electron?.lumaAudio?.stop();
@@ -461,33 +473,35 @@ export function usePlaybackAudioBridge({
                 }
             }
         };
+        let statePollPending = false;
         const timer = setInterval(async () => {
             void maybeReopen();
             const luma = useLumaAudioStore.getState();
-            if (!luma.engineEnabled) return;
+            if (!luma.engineEnabled || statePollPending) return;
+            statePollPending = true;
             try {
                 const res = await lumaAudio.getState();
                 if (res.ok && res.state) {
                     luma.updatePlaybackState(res.state);
                     await handleEngineStatus(res.state);
                 }
-            } catch {}
+            } catch {} finally {
+                statePollPending = false;
+            }
         }, ENGINE_STATUS_POLL_MS);
 
         return () => { unsubscribe(); clearInterval(timer); };
     }, [audioRef, handleEngineStatus, openNativeEngine]);
 
     useEffect(() => {
-        // Between status polls the engine keeps playing, so the UI clock has to as well. A short
-        // interval rather than requestAnimationFrame: this only has to feed the lyric/visual clock,
-        // and the project's high frequency animation paths must not gain another per-frame writer.
+        // Fallback while requestAnimationFrame is suspended (e.g. hidden/throttled window); when the
+        // frame loop is running, usePlaybackVisualizerBridge extrapolates on every vsync.
         const timer = setInterval(() => {
             const luma = useLumaAudioStore.getState();
-            const sample = engineClockRef.current;
-            if (!luma.engineOwnsOutput || !sample || !luma.isLumaPlaying) return;
-            const elapsed = (performance.now() - sample.at) / 1000;
+            if (!luma.engineOwnsOutput || !luma.isLumaPlaying) return;
             const duration = usePlaybackStore.getState().duration;
-            const next = sample.position + elapsed;
+            const next = sampleLumaEngineClock(performance.now(), duration);
+            if (next === null) return;
             if (Number.isFinite(duration) && duration > 0 && next >= duration) return;
             currentTime.set(next);
         }, 50);

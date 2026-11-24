@@ -35,7 +35,9 @@ target_link_libraries(LumaAudio PRIVATE
     "${CMAKE_SOURCE_DIR}/vendor/bass/c/x64/bass.lib"
     "${CMAKE_SOURCE_DIR}/vendor/bassasio/c/x64/bassasio.lib"
     "${CMAKE_SOURCE_DIR}/vendor/basswasapi/c/x64/basswasapi.lib"
-    "${CMAKE_SOURCE_DIR}/vendor/bassmix/c/x64/bassmix.lib")
+    "${CMAKE_SOURCE_DIR}/vendor/bassmix/c/x64/bassmix.lib"
+    # WASAPI 的 COM 初始化（CoInitializeEx）在 ole32 里。
+    ole32)
 add_executable(LumaNativeTests tests/native_tests.cpp)
 target_include_directories(LumaNativeTests PRIVATE native)
 enable_testing()

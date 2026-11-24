@@ -188,7 +188,9 @@ export const useLumaAudioStore = create<LumaAudioStoreState>((set, get) => ({
     updatePlaybackState: (playbackState: Partial<LumaPlaybackState>) => {
         set({
             playbackState,
-            isLumaPlaying: Boolean(playbackState.playing),
+            // 播完（ended）之后引擎的 playing 仍然是 true——它只在 pause/resume 里改。
+            // 不把 ended 算进来，UI 会以为还在放，时钟也一直往前外推。
+            isLumaPlaying: Boolean(playbackState.playing) && !playbackState.ended,
             engineOwnsOutput: playbackState.failed ? false : (playbackState.playing ?? false) || get().engineOwnsOutput,
         });
     },
