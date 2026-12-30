@@ -29,12 +29,11 @@ import { SettingsAnchorProvider, useSettingsAnchorList, useSettingsAnchorStore }
 import SettingsSearchResults from './settings/navigation/SettingsSearchResults';
 import SettingsSideList from './settings/navigation/SettingsSideList';
 import { settingsAnchorSubview } from './settings/navigation/settingsAnchorModel';
-import { buildSettingsNavGroups, findSettingsNavItem, type SettingsSectionId } from './settings/navigation/settingsNavModel';
+import { coreSettingsGroups, isCoreSection, buildSettingsNavGroups, findSettingsNavItem, type SettingsSectionId } from './settings/navigation/settingsNavModel';
 import { buildSettingsSearchEntries, searchSettings, type SettingsSearchEntry } from './settings/navigation/settingsNavSearch';
 import { isSettingsSectionSubview, resolveInitialSettingsSection, sectionForSettingsSubview, writeLastSettingsSection } from './settings/navigation/settingsLastSection';
 import { useSettingsLanding, type SettingsLandingTarget } from './settings/navigation/useSettingsLanding';
 import { runsOnWindows } from '../../utils/platform';
-import { openOutsideLink } from '../../utils/system/outsideLink';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { useSettingsScrollSpy } from '../../hooks/useSettingsScrollSpy';
 import { useReducedMotionFor } from '../../hooks/useReducedMotionFor';
@@ -107,8 +106,6 @@ interface SettingsModalProps {
     customTheme?: DualTheme | null;
 }
 
-const QUARK_DOWNLOAD_URL = 'https://pan.quark.cn/s/6e4c6fa3bc6f';
-const BAIDU_DOWNLOAD_URL = 'https://pan.baidu.com/s/1f0x3g-8PMcNCO-TJ5z1rPw?pwd=flia';
 const DEFAULT_UPDATE_CHANNEL: 'realeco' | 'limo' | 'cielo' | 'internal' = __APP_RELEASE_CHANNEL__ === 'limo'
     ? 'limo'
     : __APP_RELEASE_CHANNEL__ === 'cielo'
@@ -278,11 +275,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     // Help is a page of the same window, reached from the foot of the side list.
     const [activeTab, setActiveTab] = useState<'help' | 'options'>(initialTab);
     // A bare open (no subview, no anchor) restores the last section the user entered; any named target wins.
-    const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSectionId>(() => resolveInitialSettingsSection({
-        initialSubview,
-        hasInitialAnchor: initialAnchor !== null,
-        isElectron: hasElectronBridge(),
-    }));
+    const [activeSettingsSection, setActiveSettingsSection] = useState<SettingsSectionId>(() => {
+        const section = resolveInitialSettingsSection({
+            initialSubview,
+            hasInitialAnchor: initialAnchor !== null,
+            isElectron: hasElectronBridge(),
+        });
+        return initialSubview || initialAnchor || isCoreSection(section) ? section : 'playback';
+    });
+    const [essentials, setEssentials] = useState(!initialSubview && !initialAnchor);
     const [searchQuery, setSearchQuery] = useState('');
     const isSearching = searchQuery.trim() !== '';
     // The group or row the dialog is asked to land on, from outside (a command, a link) or a search hit.
@@ -309,6 +310,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         setLandingTarget(null);
     };
     const handleSelectSearchHit = (hit: SettingsSearchEntry) => {
+        setEssentials(false);
         handleSelectSettingsSection(hit.sectionId);
         if (hit.targetId) {
             landOn(hit.targetId, hit.groupId);
@@ -329,6 +331,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
     useEffect(() => {
         setActiveTab(initialTab);
+        if (initialSubview) setEssentials(false);
         setShowVisPlayground(initialSubview === 'visualizer');
         setShowThemePark(initialSubview === 'themePark');
         setShowLyricFilterSettings(initialSubview === 'lyricFilter');
@@ -343,7 +346,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 writeLastSettingsSection(targetSection, { isElectron: hasElectronBridge() });
             }
         } else {
-            setActiveSettingsSection(prev => prev || 'appearance');
+            setActiveSettingsSection(prev => prev || 'playback');
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [initialSubview, initialTab]);
@@ -354,6 +357,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         if (!initialAnchor) {
             return;
         }
+        setEssentials(false);
         const section = sectionForSettingsSubview(settingsAnchorSubview(initialAnchor.id));
         if (section) {
             setActiveSettingsSection(section);
@@ -662,8 +666,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         await window.electron?.quitAndInstallUpdate?.();
     };
 
-    const handleOpenChinaDownload = () => openOutsideLink(QUARK_DOWNLOAD_URL);
-    const handleOpenBaiduDownload = () => openOutsideLink(BAIDU_DOWNLOAD_URL);
 
     // Navidrome Settings State
     // One truth: this used to be a second copy kept in step with App.tsx's by hand.
@@ -937,6 +939,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             return t('options.updateChecking') || 'Checking...';
         }
 
+        if (updateStatus?.status === 'error') {
+            return t('options.updateCheckFailed') || 'Check failed';
+        }
+
         if (updateStatus?.availableVersion) {
             return `${t('options.updateAvailable') || 'Found'} v${updateStatus.availableVersion}`;
         }
@@ -945,15 +951,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             return t('options.updateLatest') || 'Up to date';
         }
 
-        if (updateStatus?.status === 'error') {
-            return t('options.updateCheckFailed') || 'Check failed';
-        }
-
         if (updateStatus?.status === 'unsupported') {
             return t('options.updateUnsupported') || 'Unavailable';
         }
 
-        return t('options.updateLatest') || 'Up to date';
+        return t('options.checkNow');
     })();
     const canDownloadUpdate = Boolean(
         electronSettings.ENABLE_UPDATE_CHECK &&
@@ -995,13 +997,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         if (contentScrollRef.current) {
             contentScrollRef.current.scrollTop = 0;
         }
-    }, [activeSettingsSection, activeTab, isSearching]);
+    }, [activeSettingsSection, activeTab, isSearching, essentials]);
 
     // It runs after the reset above on purpose — that reset fires on the same commit the page
     // changes on, and a scrollTop write would abort the smooth scroll a landing starts.
     const landOnGroup = useSettingsLanding(landingTarget, contentScrollRef, settingsAnchors, scrollToAnchor, prefersReducedMotion);
 
     const pageContext: SettingsPageContextValue = {
+        essentials,
         isElectron,
         themeControls: {
             bgMode,
@@ -1106,8 +1109,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClearAiApiKey: handleClearAiApiKey,
                     onDownloadUpdate: handleDownloadUpdate,
                     onInstallUpdate: handleInstallUpdate,
-                    onOpenBaiduDownload: handleOpenBaiduDownload,
-                    onOpenChinaDownload: handleOpenChinaDownload,
                     onUpdateChannelChange: handleUpdateChannelChange,
                     onSaveElectronSettings: saveElectronSettings,
                     onToggleAutoUpdate: handleToggleAutoUpdate,
@@ -1162,7 +1163,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             >
                 <SettingsKitThemeContext.Provider value={kitTheme}>
                     <SettingsSideList
-                        groups={settingsNavGroups}
+                        groups={essentials ? coreSettingsGroups(settingsNavGroups) : settingsNavGroups}
+                        essentials={essentials}
+                        onChangeScope={core => {
+                            setEssentials(core);
+                            handleSelectSettingsSection(core && !isCoreSection(activeSettingsSection) ? 'playback' : activeSettingsSection);
+                        }}
                         activeId={isSearching ? null : activeTab === 'help' ? 'help' : activeSettingsSection}
                         onSelectSection={handleSelectSettingsSection}
                         onSelectHelp={handleSelectHelp}

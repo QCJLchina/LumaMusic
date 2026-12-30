@@ -490,6 +490,7 @@ declare global {
     | 'unsupported';
 
   interface ElectronUpdateStatus {
+    repository?: string;
     status: ElectronUpdateStatusValue;
     supported: boolean;
     updateCheckSupported: boolean;

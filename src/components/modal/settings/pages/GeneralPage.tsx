@@ -37,7 +37,7 @@ export const OPTIONS: SettingsOptionDef[] = Object.values(O);
 
 const GeneralPage: React.FC = () => {
     const { t, i18n } = useTranslation();
-    const { isElectron, viewProps } = useSettingsPage();
+    const { essentials, isElectron, viewProps } = useSettingsPage();
     const { openPlayerOnLaunch, onToggleOpenPlayerOnLaunch } = viewProps.desktop.preferences;
     const update = viewProps.desktop.model;
     const { electronSettings, updateStatus } = update;
@@ -89,9 +89,11 @@ const GeneralPage: React.FC = () => {
                         <Toggle checked={openPlayerOnLaunch} onChange={onToggleOpenPlayerOnLaunch} />
                     </Row>
                 )}
-                <Row option={O.titlebarButtons} hint={t('options.alwaysShowMainWindowTitlebarDesc')}>
-                    <Toggle checked={titlebarButtons} onChange={setTitlebarButtons} />
-                </Row>
+                {!essentials && (
+                    <Row option={O.titlebarButtons} hint={t('options.alwaysShowMainWindowTitlebarDesc')}>
+                        <Toggle checked={titlebarButtons} onChange={setTitlebarButtons} />
+                    </Row>
+                )}
             </Group>
 
             {isElectron && (
@@ -108,7 +110,17 @@ const GeneralPage: React.FC = () => {
                             {update.updateBadgeLabel}
                         </Button>
                     )}
-                    foot={t(autoUpdateSupported ? 'options.autoUpdateGithubNotice' : 'options.updateCheckGithubNotice')}
+                    foot={!isInternalBuild && updateStatus?.repository && (
+                        <span className="break-words">
+                            {t('options.updateSource', { repository: updateStatus.repository })}
+                            {essentials && electronSettings.UPDATE_CHANNEL === 'realeco' && (
+                                <> · {t('options.updateChannelRealeco')}</>
+                            )}
+                            {updateStatus.status === 'error' && !updateStatus.availableVersion && (
+                                <span className="block">{t('options.updateSourceUnavailable')}</span>
+                            )}
+                        </span>
+                    )}
                 >
                     <FoundUpdateRow />
                     <Row
@@ -131,38 +143,42 @@ const GeneralPage: React.FC = () => {
                             <Toggle checked={electronSettings.ENABLE_AUTO_UPDATE && autoUpdateSupported} onChange={() => void update.onToggleAutoUpdate()} />
                         </Row>
                     </Reveal>
-                    <Row option={O.updateChannel} disabled={isInternalBuild}>
-                        <Select
-                            value={electronSettings.UPDATE_CHANNEL}
-                            options={isInternalBuild
-                                ? [{ value: 'internal', label: t('options.updateChannelInternal') }]
-                                : [
-                                    { value: 'realeco', label: t('options.updateChannelRealeco') },
-                                    { value: 'limo', label: t('options.updateChannelLimo') },
-                                    { value: 'cielo', label: t('options.updateChannelCielo') },
-                                ]}
-                            onChange={channel => void update.onUpdateChannelChange(channel as 'realeco' | 'limo' | 'cielo')}
-                        />
-                    </Row>
+                    {(!essentials || electronSettings.UPDATE_CHANNEL !== 'realeco') && (
+                        <Row option={O.updateChannel} disabled={isInternalBuild}>
+                            <Select
+                                value={electronSettings.UPDATE_CHANNEL}
+                                options={isInternalBuild
+                                    ? [{ value: 'internal', label: t('options.updateChannelInternal') }]
+                                    : [
+                                        { value: 'realeco', label: t('options.updateChannelRealeco') },
+                                        { value: 'limo', label: t('options.updateChannelLimo') },
+                                        { value: 'cielo', label: t('options.updateChannelCielo') },
+                                    ]}
+                                onChange={channel => void update.onUpdateChannelChange(channel as 'realeco' | 'limo' | 'cielo')}
+                            />
+                        </Row>
+                    )}
                 </Group>
             )}
 
-            <Group def={PONDER}>
-                <Row option={O.ponderHints} hint={t('options.ponderHintsDesc')}>
-                    <Segmented
-                        value={ponder.ponderHintVisibility}
-                        options={[
-                            { value: 'always', label: t('options.ponderHintsAlways') },
-                            { value: 'unseen', label: t('options.ponderHintsUnseen') },
-                            { value: 'off', label: t('options.ponderHintsOff') },
-                        ]}
-                        onChange={ponder.setPonderHintVisibility}
-                    />
-                </Row>
-                <Row option={O.ponderTouchButton} hint={t('options.ponderTouchButtonDesc')}>
-                    <Toggle checked={ponder.showPonderTouchButton} onChange={ponder.setShowPonderTouchButton} />
-                </Row>
-            </Group>
+            {!essentials && (
+                <Group def={PONDER}>
+                    <Row option={O.ponderHints} hint={t('options.ponderHintsDesc')}>
+                        <Segmented
+                            value={ponder.ponderHintVisibility}
+                            options={[
+                                { value: 'always', label: t('options.ponderHintsAlways') },
+                                { value: 'unseen', label: t('options.ponderHintsUnseen') },
+                                { value: 'off', label: t('options.ponderHintsOff') },
+                            ]}
+                            onChange={ponder.setPonderHintVisibility}
+                        />
+                    </Row>
+                    <Row option={O.ponderTouchButton} hint={t('options.ponderTouchButtonDesc')}>
+                        <Toggle checked={ponder.showPonderTouchButton} onChange={ponder.setShowPonderTouchButton} />
+                    </Row>
+                </Group>
+            )}
         </>
     );
 };

@@ -2493,11 +2493,12 @@ const MOD_SYSTEM_ENABLED_SETTING_KEY = 'MOD_SYSTEM_ENABLED';
 const DEFAULT_STAGE_API_PORT = 32107;
 const DEFAULT_OBS_BROWSER_SOURCE_PORT = 32108;
 const DEFAULT_LYRIC_API_PORT = 32109;
-const FOLIA_RELEASES_URL = 'https://github.com/QCJLchina/LumaMusic/releases';
 const FOLIA_GITHUB_REPOSITORY = {
   owner: 'QCJLchina',
   repo: 'LumaMusic',
 };
+const UPDATE_REPOSITORY = `${FOLIA_GITHUB_REPOSITORY.owner}/${FOLIA_GITHUB_REPOSITORY.repo}`;
+const FOLIA_RELEASES_URL = `https://github.com/${UPDATE_REPOSITORY}/releases`;
 const WINDOWS_APP_USER_MODEL_ID = 'top.lumamusic.v2';
 const REMOTE_CONTROL_WINDOW_TITLE = 'LumaMusic Remote';
 const WINDOW_PLAYBACK_HANDOFF_REQUEST_TIMEOUT_MS = 800;
@@ -3874,6 +3875,7 @@ function getUpdateStatus() {
 
   return {
     ...updateState,
+    repository: UPDATE_REPOSITORY,
     supported: isDevPreview || isAutoUpdaterSupported(),
     updateCheckSupported: isDevPreview || isUpdateCheckSupported(),
     updateCheckSupportReason: isDevPreview ? null : getUpdateCheckSupportReason(),

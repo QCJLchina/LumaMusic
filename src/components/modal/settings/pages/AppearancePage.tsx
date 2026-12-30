@@ -39,7 +39,7 @@ type DaylightChoice = 'light' | 'dark' | 'system';
 
 const AppearancePage: React.FC = () => {
     const { t } = useTranslation();
-    const { isElectron, themeControls, onOpenVisPlayground, onOpenThemePark } = useSettingsPage();
+    const { essentials, isElectron, themeControls, onOpenVisPlayground, onOpenThemePark } = useSettingsPage();
     const { isDaylight, followSystemTheme, setDaylightPreference, setFollowSystemTheme } = useThemeSettingsStore(useShallow(state => ({
         isDaylight: state.isDaylight,
         followSystemTheme: state.followSystemTheme,
@@ -91,49 +91,51 @@ const AppearancePage: React.FC = () => {
                 <Row option={O.themePark} onClick={onOpenThemePark} />
             </Group>
 
-            <Group def={SONG_THEME}>
-                <Row option={O.autoSwitch} note={t('options.autoSwitchSongThemeDesc')}>
-                    <Toggle checked={themeControls.songThemeAutoSwitchEnabled} onChange={themeControls.onToggleSongThemeAutoSwitch} />
-                </Row>
-                <Reveal when={themeControls.songThemeAutoSwitchEnabled}>
+            {!essentials && (
+                <Group def={SONG_THEME}>
+                    <Row option={O.autoSwitch} note={t('options.autoSwitchSongThemeDesc')}>
+                        <Toggle checked={themeControls.songThemeAutoSwitchEnabled} onChange={themeControls.onToggleSongThemeAutoSwitch} />
+                    </Row>
+                    <Reveal when={themeControls.songThemeAutoSwitchEnabled}>
+                        <Row
+                            sub
+                            option={O.autoGenerate}
+                            note={t(themeControls.themeGenerationSource === 'cover' ? 'options.autoGenerateSongThemeCoverDesc' : 'options.autoGenerateSongThemeDesc')}
+                        >
+                            <Toggle checked={themeControls.songThemeAutoGenerateEnabled} onChange={themeControls.onToggleSongThemeAutoGenerate} />
+                        </Row>
+                    </Reveal>
                     <Row
-                        sub
-                        option={O.autoGenerate}
-                        note={t(themeControls.themeGenerationSource === 'cover' ? 'options.autoGenerateSongThemeCoverDesc' : 'options.autoGenerateSongThemeDesc')}
+                        option={O.source}
+                        note={t(themeControls.themeGenerationSource === 'cover' ? 'options.themeGenerationSourceCoverDesc' : 'options.themeGenerationSourceAiDesc')}
                     >
-                        <Toggle checked={themeControls.songThemeAutoGenerateEnabled} onChange={themeControls.onToggleSongThemeAutoGenerate} />
+                        <Segmented
+                            value={themeControls.themeGenerationSource}
+                            options={[
+                                { value: 'ai', label: t('options.themeGenerationSourceAi'), disabled: themeControls.aiApiKeyStatus !== 'configured' },
+                                { value: 'cover', label: t('options.themeGenerationSourceCover') },
+                            ]}
+                            onChange={themeControls.onChangeThemeGenerationSource}
+                        />
                     </Row>
-                </Reveal>
-                <Row
-                    option={O.source}
-                    note={t(themeControls.themeGenerationSource === 'cover' ? 'options.themeGenerationSourceCoverDesc' : 'options.themeGenerationSourceAiDesc')}
-                >
-                    <Segmented
-                        value={themeControls.themeGenerationSource}
-                        options={[
-                            { value: 'ai', label: t('options.themeGenerationSourceAi'), disabled: themeControls.aiApiKeyStatus !== 'configured' },
-                            { value: 'cover', label: t('options.themeGenerationSourceCover') },
-                        ]}
-                        onChange={themeControls.onChangeThemeGenerationSource}
-                    />
-                </Row>
-                <Reveal when={themeControls.aiApiKeyStatus === 'missing'}>
-                    <Row sub notice={t('options.themeGenerationSourceAiUnavailable')}>
-                        <Button onClick={() => openSettings('options', settingsAnchorSubview('electronSettings'), null, 'electronSettings')}>
-                            {t('options.configureAiApiKey')}
-                        </Button>
+                    <Reveal when={themeControls.aiApiKeyStatus === 'missing'}>
+                        <Row sub notice={t('options.themeGenerationSourceAiUnavailable')}>
+                            <Button onClick={() => openSettings('options', settingsAnchorSubview('electronSettings'), null, 'electronSettings')}>
+                                {t('options.configureAiApiKey')}
+                            </Button>
+                        </Row>
+                    </Reveal>
+                    <Row option={O.preferCustom} hint={t('options.preferCustomThemeDesc')}>
+                        <Toggle
+                            checked={themeControls.isCustomThemePreferred}
+                            onChange={themeControls.onToggleCustomThemePreferred}
+                            disabled={!themeControls.hasCustomTheme}
+                        />
                     </Row>
-                </Reveal>
-                <Row option={O.preferCustom} hint={t('options.preferCustomThemeDesc')}>
-                    <Toggle
-                        checked={themeControls.isCustomThemePreferred}
-                        onChange={themeControls.onToggleCustomThemePreferred}
-                        disabled={!themeControls.hasCustomTheme}
-                    />
-                </Row>
-            </Group>
+                </Group>
+            )}
 
-            {isElectron && <AiProviderSettings />}
+            {!essentials && isElectron && <AiProviderSettings />}
         </>
     );
 };

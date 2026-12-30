@@ -34,7 +34,8 @@ export const OPTIONS: SettingsOptionDef[] = Object.values(O);
 
 const LyricsPage: React.FC = () => {
     const { t } = useTranslation();
-    const { onOpenGlobalLyricOffsetSettings, onOpenLyricFilterSettings } = useSettingsPage().viewProps.playback;
+    const { essentials, viewProps } = useSettingsPage();
+    const { onOpenGlobalLyricOffsetSettings, onOpenLyricFilterSettings } = viewProps.playback;
     const lyric = useLyricSettingsStore(useShallow(state => ({
         autoBest: state.autoUseBestLyric,
         preferredSource: state.preferredAlternativeLyricSource,
@@ -108,36 +109,40 @@ const LyricsPage: React.FC = () => {
                 <Row option={O.globalOffset} hint={t('options.globalLyricTimelineOffsetDesc')} onClick={onOpenGlobalLyricOffsetSettings}>
                     <Value>{`${lyric.globalOffsetMs > 0 ? '+' : ''}${lyric.globalOffsetMs} ms`}</Value>
                 </Row>
-                <Row option={O.filter} hint={t('options.lyricFilterRegexDesc')} onClick={onOpenLyricFilterSettings} />
+                {!essentials && (
+                    <Row option={O.filter} hint={t('options.lyricFilterRegexDesc')} onClick={onOpenLyricFilterSettings} />
+                )}
             </Group>
 
-            <FoldedGroup def={FORMATS} summary={t('options.localLyricFormatOrderFirst', { format: `.${lyric.formatOrder[0]}` })}>
-                <Row
-                    option={O.formatOrder}
-                    hint={t('options.localLyricFormatOrderDesc')}
-                    below={(
-                        <OrderList
-                            items={lyric.formatOrder.map(format => ({ id: format, label: `.${format}` }))}
-                            onChange={applyFormatOrder}
-                        />
-                    )}
-                >
-                    <Button
-                        icon={RotateCcw}
-                        onClick={() => applyFormatOrder([...DEFAULT_LOCAL_LYRIC_FORMAT_ORDER])}
-                        disabled={isSameLocalLyricFormatOrder(lyric.formatOrder, DEFAULT_LOCAL_LYRIC_FORMAT_ORDER)}
+            {!essentials && (
+                <FoldedGroup def={FORMATS} summary={t('options.localLyricFormatOrderFirst', { format: `.${lyric.formatOrder[0]}` })}>
+                    <Row
+                        option={O.formatOrder}
+                        hint={t('options.localLyricFormatOrderDesc')}
+                        below={(
+                            <OrderList
+                                items={lyric.formatOrder.map(format => ({ id: format, label: `.${format}` }))}
+                                onChange={applyFormatOrder}
+                            />
+                        )}
                     >
-                        {t('options.localLyricFormatOrderReset')}
-                    </Button>
-                </Row>
-                <Reveal when={needsResync}>
-                    <Row notice={t('options.localLyricFormatResyncHint')}>
-                        <Button onClick={() => void resync()} disabled={isResyncing}>
-                            {t(isResyncing ? 'options.localLyricFormatResyncing' : 'options.localLyricFormatResync')}
+                        <Button
+                            icon={RotateCcw}
+                            onClick={() => applyFormatOrder([...DEFAULT_LOCAL_LYRIC_FORMAT_ORDER])}
+                            disabled={isSameLocalLyricFormatOrder(lyric.formatOrder, DEFAULT_LOCAL_LYRIC_FORMAT_ORDER)}
+                        >
+                            {t('options.localLyricFormatOrderReset')}
                         </Button>
                     </Row>
-                </Reveal>
-            </FoldedGroup>
+                    <Reveal when={needsResync}>
+                        <Row notice={t('options.localLyricFormatResyncHint')}>
+                            <Button onClick={() => void resync()} disabled={isResyncing}>
+                                {t(isResyncing ? 'options.localLyricFormatResyncing' : 'options.localLyricFormatResync')}
+                            </Button>
+                        </Row>
+                    </Reveal>
+                </FoldedGroup>
+            )}
         </>
     );
 };

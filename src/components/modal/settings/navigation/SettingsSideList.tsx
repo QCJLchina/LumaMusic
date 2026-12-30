@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { CircleHelp, Search, X, type LucideIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDragToScroll } from '../../../../hooks/useDragToScroll';
+import { Segmented } from '../kit';
 import type { SettingsNavGroup, SettingsSectionId } from './settingsNavModel';
 // src/components/modal/settings/navigation/SettingsSideList.tsx
 // The settings' side list: a search field, then the categories under their group names, and Help at
@@ -10,6 +11,8 @@ import type { SettingsNavGroup, SettingsSectionId } from './settingsNavModel';
 
 type SettingsSideListProps = {
     groups: SettingsNavGroup[];
+    essentials?: boolean;
+    onChangeScope?: (essentials: boolean) => void;
     /** The category on screen, 'help', or null while search results are shown. */
     activeId: SettingsSectionId | 'help' | null;
     onSelectSection: (sectionId: SettingsSectionId) => void;
@@ -23,6 +26,8 @@ type SettingsSideListProps = {
 
 export const SettingsSideList: React.FC<SettingsSideListProps> = ({
     groups,
+    essentials,
+    onChangeScope,
     activeId,
     onSelectSection,
     onSelectHelp,
@@ -93,6 +98,19 @@ export const SettingsSideList: React.FC<SettingsSideListProps> = ({
                     </button>
                 )}
             </label>
+            {onChangeScope && (
+                <div className="mt-2 shrink-0">
+                    <Segmented
+                        fill
+                        value={essentials ? 'core' : 'all'}
+                        options={[
+                            { value: 'core', label: t('options.settingsCore') },
+                            { value: 'all', label: t('options.settingsAll') },
+                        ]}
+                        onChange={value => onChangeScope(value === 'core')}
+                    />
+                </div>
+            )}
             <nav
                 ref={stripRef}
                 {...(isWide ? {} : handlers)}
@@ -100,9 +118,9 @@ export const SettingsSideList: React.FC<SettingsSideListProps> = ({
             >
                 {groups.map(group => (
                     <div key={group.id} className="contents md:flex md:flex-col md:gap-px">
-                        <div className="hidden px-2.5 pb-1 pt-3.5 text-xs leading-[18px] text-[color:var(--st-t3)] md:block">
+                        {group.label && <div className="hidden px-2.5 pb-1 pt-3.5 text-xs leading-[18px] text-[color:var(--st-t3)] md:block">
                             {group.label}
-                        </div>
+                        </div>}
                         {group.items.map(section => renderItem(section.id, section.icon, section.label, () => onSelectSection(section.id)))}
                     </div>
                 ))}

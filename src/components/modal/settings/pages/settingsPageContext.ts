@@ -40,6 +40,7 @@ export type ElectronSettingsState = {
 };
 
 export type SettingsPageContextValue = {
+    essentials?: boolean;
     /** Running in the desktop app. */
     isElectron: boolean;
     /** Theme state and actions that the app shell owns. */
@@ -152,8 +153,6 @@ export type SettingsPageContextValue = {
                 onClearAiApiKey: (key: AiApiKeyName) => Promise<void> | void;
                 onDownloadUpdate: () => Promise<void> | void;
                 onInstallUpdate: () => Promise<void> | void;
-                onOpenBaiduDownload: () => Promise<void> | void;
-                onOpenChinaDownload: () => Promise<void> | void;
                 onUpdateChannelChange: (channel: 'realeco' | 'limo' | 'cielo') => Promise<void> | void;
                 onSaveElectronSettings: () => Promise<void> | void;
                 onToggleAutoUpdate: () => Promise<void> | void;

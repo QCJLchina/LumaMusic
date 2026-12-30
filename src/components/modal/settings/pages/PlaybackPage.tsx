@@ -13,7 +13,7 @@ import { useLumaAudioStore } from '../../../../stores/useLumaAudioStore';
 import { runsOnWindows } from '../../../../utils/platform';
 import { Button, Chips, Group, Reveal, Row, Segmented, Slider, Status, Toggle, option, type SettingsGroupDef, type SettingsOptionDef } from '../kit';
 import AudioOutputDeviceRow from './AudioOutputDeviceRow';
-import LumaAudioEngineGroup from './LumaAudioEngineGroup';
+import LumaAudioEngineGroup, { LUMA_OPTIONS } from './LumaAudioEngineGroup';
 import { useSettingsPage } from './settingsPageContext';
 
 // src/components/modal/settings/pages/PlaybackPage.tsx
@@ -43,7 +43,7 @@ const O = {
     voiceInputPause: option(BEHAVIOR, 'voiceInputPause', 'options.voiceInputPause', { electronOnly: true, available: () => runsOnWindows() }),
 };
 
-export const OPTIONS: SettingsOptionDef[] = Object.values(O);
+export const OPTIONS: SettingsOptionDef[] = [...Object.values(O), ...LUMA_OPTIONS];
 
 /**
  * The pass an animation chip plays when it is switched on: a ten-second blend at 120 BPM, addressed
@@ -55,7 +55,7 @@ const previewCue = (renderer: TransitionRenderer) => (
 
 const PlaybackPage: React.FC = () => {
     const { t } = useTranslation();
-    const { isElectron, viewProps } = useSettingsPage();
+    const { essentials, isElectron, viewProps } = useSettingsPage();
     const { replayGainMode, onReplayGainModeChange, onAudioOutputDeviceChange } = viewProps.playback;
     const { voiceInputPause } = viewProps.lab;
     const engineOwnsOutput = useLumaAudioStore(state => state.engineOwnsOutput);
@@ -114,90 +114,94 @@ const PlaybackPage: React.FC = () => {
 
     return (
         <>
-            <Group def={TRANSITION}>
-                <Row option={O.transition}>
-                    <Toggle checked={automix.enabled} onChange={automix.setEnabled} />
-                </Row>
-                <Reveal when={automix.enabled}>
-                    <Row sub option={O.mode} hint={modeHint}>
-                        {/* The mode that runs is not always the chosen one: Automix that cannot
-                            measure a track runs as a crossfade, and without the models as the
-                            lighter engine. */}
-                        {usesAutomix && (analysable ? (
-                            <Status tone={capabilities.full ? 'ok' : undefined}>
-                                {t(capabilities.full ? 'options.transitionEngineFull' : 'options.transitionEngineLite')}
-                            </Status>
-                        ) : (
-                            <Status tone="warn">{t('options.transitionFellBack')}</Status>
-                        ))}
-                        <Segmented
-                            value={automix.mode}
-                            options={[
-                                { value: 'crossfade', label: t('options.transitionCrossfade') },
-                                { value: 'automix', label: t('options.transitionAutomix'), disabled: !analysable },
-                            ]}
-                            onChange={automix.setMode}
-                        />
+            {!essentials && (
+                <Group def={TRANSITION}>
+                    <Row option={O.transition}>
+                        <Toggle checked={automix.enabled} onChange={automix.setEnabled} />
                     </Row>
-                    <Reveal when={!usesAutomix}>
-                        <Row sub option={O.crossfadeMax}>
-                            <Slider
-                                value={automix.crossfadeMaxSec}
-                                min={CROSSFADE_MIN_SEC}
-                                max={CROSSFADE_MAX_SEC}
-                                onChange={automix.setCrossfadeMaxSec}
-                                format={seconds => t('options.crossfadeSecondsValue', { seconds })}
+                    <Reveal when={automix.enabled}>
+                        <Row sub option={O.mode} hint={modeHint}>
+                            {/* The mode that runs is not always the chosen one: Automix that cannot
+                                measure a track runs as a crossfade, and without the models as the
+                                lighter engine. */}
+                            {usesAutomix && (analysable ? (
+                                <Status tone={capabilities.full ? 'ok' : undefined}>
+                                    {t(capabilities.full ? 'options.transitionEngineFull' : 'options.transitionEngineLite')}
+                                </Status>
+                            ) : (
+                                <Status tone="warn">{t('options.transitionFellBack')}</Status>
+                            ))}
+                            <Segmented
+                                value={automix.mode}
+                                options={[
+                                    { value: 'crossfade', label: t('options.transitionCrossfade') },
+                                    { value: 'automix', label: t('options.transitionAutomix'), disabled: !analysable },
+                                ]}
+                                onChange={automix.setMode}
                             />
                         </Row>
-                    </Reveal>
-                    <Reveal when={usesAutomix}>
-                        {!analysable && <Row sub notice={t('options.transitionAutomixUnavailable')} />}
-                        <Reveal when={analysable && !audio.mediaCache}>
-                            <Row sub notice={t('options.transitionAutomixNeedsCache')}>
-                                <Button onClick={() => audio.setMediaCache(true)}>{t('options.transitionAutomixEnableCache')}</Button>
+                        <Reveal when={!usesAutomix}>
+                            <Row sub option={O.crossfadeMax}>
+                                <Slider
+                                    value={automix.crossfadeMaxSec}
+                                    min={CROSSFADE_MIN_SEC}
+                                    max={CROSSFADE_MAX_SEC}
+                                    onChange={automix.setCrossfadeMaxSec}
+                                    format={seconds => t('options.crossfadeSecondsValue', { seconds })}
+                                />
                             </Row>
                         </Reveal>
-                        {/* Kept in view when the app cannot separate a track: the reason is under the label. */}
-                        <Row
-                            sub
-                            option={O.performance}
-                            hint={t(capabilities.stems
-                                ? 'options.transitionPerformanceDesc'
-                                : capabilities.desktop ? 'options.transitionPerformanceNeedsModel' : 'options.transitionPerformanceNeedsStems')}
-                            disabled={!capabilities.stems}
-                        >
-                            <Toggle checked={automix.performance && capabilities.stems} onChange={automix.setPerformance} />
-                        </Row>
-                        <Row
-                            sub
-                            option={O.animation}
-                            hint={t('options.transitionAnimationDesc')}
-                            note={(
-                                <>
-                                    <span className="text-[color:var(--st-t1)]">{t('options.transitionAnimationRing')}</span> {t('options.transitionAnimationRingDesc')}
-                                    <br />
-                                    <span className="text-[color:var(--st-t1)]">{t('options.transitionAnimationCard')}</span> {t('options.transitionAnimationCardDesc')}
-                                </>
-                            )}
-                        >
-                            <Chips
-                                items={[
-                                    animationChip(O.animationRing, 'ring', automix.animationRing, automix.setAnimationRing),
-                                    animationChip(O.animationCard, 'card', automix.animationCard, automix.setAnimationCard),
-                                ]}
-                            />
-                        </Row>
+                        <Reveal when={usesAutomix}>
+                            {!analysable && <Row sub notice={t('options.transitionAutomixUnavailable')} />}
+                            <Reveal when={analysable && !audio.mediaCache}>
+                                <Row sub notice={t('options.transitionAutomixNeedsCache')}>
+                                    <Button onClick={() => audio.setMediaCache(true)}>{t('options.transitionAutomixEnableCache')}</Button>
+                                </Row>
+                            </Reveal>
+                            {/* Kept in view when the app cannot separate a track: the reason is under the label. */}
+                            <Row
+                                sub
+                                option={O.performance}
+                                hint={t(capabilities.stems
+                                    ? 'options.transitionPerformanceDesc'
+                                    : capabilities.desktop ? 'options.transitionPerformanceNeedsModel' : 'options.transitionPerformanceNeedsStems')}
+                                disabled={!capabilities.stems}
+                            >
+                                <Toggle checked={automix.performance && capabilities.stems} onChange={automix.setPerformance} />
+                            </Row>
+                            <Row
+                                sub
+                                option={O.animation}
+                                hint={t('options.transitionAnimationDesc')}
+                                note={(
+                                    <>
+                                        <span className="text-[color:var(--st-t1)]">{t('options.transitionAnimationRing')}</span> {t('options.transitionAnimationRingDesc')}
+                                        <br />
+                                        <span className="text-[color:var(--st-t1)]">{t('options.transitionAnimationCard')}</span> {t('options.transitionAnimationCardDesc')}
+                                    </>
+                                )}
+                            >
+                                <Chips
+                                    items={[
+                                        animationChip(O.animationRing, 'ring', automix.animationRing, automix.setAnimationRing),
+                                        animationChip(O.animationCard, 'card', automix.animationCard, automix.setAnimationCard),
+                                    ]}
+                                />
+                            </Row>
+                        </Reveal>
                     </Reveal>
-                </Reveal>
-            </Group>
+                </Group>
+            )}
 
             <Group def={SOUND}>
-                {isElectron && <LumaAudioEngineGroup />}
-                <AudioOutputDeviceRow
-                    option={O.outputDevice}
-                    onDeviceChange={onAudioOutputDeviceChange}
-                    engineOwnsOutput={engineOwnsOutput}
-                />
+                {isElectron && <LumaAudioEngineGroup essentials={essentials} />}
+                {(!essentials || !engineOwnsOutput) && (
+                    <AudioOutputDeviceRow
+                        option={O.outputDevice}
+                        onDeviceChange={onAudioOutputDeviceChange}
+                        engineOwnsOutput={engineOwnsOutput}
+                    />
+                )}
                 <Row option={O.replayGain} note={t('options.replayGainModeDesc')}>
                     <Segmented
                         value={replayGainMode}
@@ -212,7 +216,7 @@ const PlaybackPage: React.FC = () => {
                 <Row option={O.fade} hint={t('options.playbackFadeDesc')}>
                     <Toggle checked={audio.fade} onChange={audio.setFade} />
                 </Row>
-                {window.electron?.requestTranscodeFallback && (
+                {!essentials && window.electron?.requestTranscodeFallback && (
                     <Row option={O.transcode} hint={t('options.transcodeFallbackDesc')}>
                         <Toggle checked={audio.transcode} onChange={audio.setTranscode} />
                     </Row>
@@ -233,12 +237,12 @@ const PlaybackPage: React.FC = () => {
                 <Row option={O.autoSkipUnplayable} note={t('options.autoSkipUnplayableDesc')}>
                     <Toggle checked={audio.autoSkipUnplayable} onChange={audio.setAutoSkipUnplayable} />
                 </Row>
-                {isElectron && (
+                {!essentials && isElectron && (
                     <Row option={O.preventSleep} hint={t('options.preventDisplaySleepDuringPlaybackDesc')}>
                         <Toggle checked={preventSleep} onChange={setPreventSleep} />
                     </Row>
                 )}
-                {voiceInputPause.supported && (
+                {!essentials && voiceInputPause.supported && (
                     <Row option={O.voiceInputPause} hint={t('options.voiceInputPauseDesc')}>
                         <Toggle checked={voiceInputPause.enabled} onChange={voiceInputPause.onToggle} />
                     </Row>
