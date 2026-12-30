@@ -16,7 +16,12 @@ const OPT_LUMA_PCM_RATE = option(SOUND_GROUP, "lumaPcmRate", "options.lumaPcmRat
 const OPT_LUMA_RATE_MODE = option(SOUND_GROUP, "lumaRateMode", "options.lumaRateMode", { electronOnly: true });
 const OPT_LUMA_OUTPUT_STATE = option(SOUND_GROUP, "lumaOutputState", "options.lumaOutputState", { electronOnly: true });
 
-const LumaAudioEngineGroup: React.FC = () => {
+export const LUMA_OPTIONS = [
+    OPT_LUMA_ENGINE, OPT_LUMA_BACKEND, OPT_LUMA_DEVICE, OPT_LUMA_DSD_MODE,
+    OPT_LUMA_PCM_RATE, OPT_LUMA_RATE_MODE, OPT_LUMA_OUTPUT_STATE,
+];
+
+const LumaAudioEngineGroup: React.FC<{ essentials?: boolean }> = ({ essentials }) => {
     const { t } = useTranslation();
     const luma = useLumaAudioStore(useShallow(state => ({
         isAvailable: state.isAvailable,
@@ -101,23 +106,25 @@ const LumaAudioEngineGroup: React.FC = () => {
                             onOpen={() => void luma.refreshDevices()}
                         />
                     </Row>
-                    <Row
-                        sub
-                        option={OPT_LUMA_DSD_MODE}
-                        // 原生 DSD 是 BASS 的硬约束：必须走 ASIO 厂商驱动，WASAPI 上只有 DoP。
-                        hint={luma.dsdMode === 2 && luma.backend !== 2 ? t("options.lumaDsdNativeNeedsAsio") : undefined}
-                    >
-                        <Segmented
-                            value={String(luma.dsdMode)}
-                            options={[
-                                { value: "0", label: t("options.lumaDsdPcm") },
-                                { value: "1", label: "DoP" },
-                                { value: "2", label: t("options.lumaDsdNative") },
-                            ]}
-                            onChange={value => luma.setDsdMode(Number(value))}
-                        />
-                    </Row>
-                    {luma.backend !== 0 && luma.dsdMode === 0 && (
+                    {(!essentials || luma.dsdMode !== 0) && (
+                        <Row
+                            sub
+                            option={OPT_LUMA_DSD_MODE}
+                            // 原生 DSD 是 BASS 的硬约束：必须走 ASIO 厂商驱动，WASAPI 上只有 DoP。
+                            hint={luma.dsdMode === 2 && luma.backend !== 2 ? t("options.lumaDsdNativeNeedsAsio") : undefined}
+                        >
+                            <Segmented
+                                value={String(luma.dsdMode)}
+                                options={[
+                                    { value: "0", label: t("options.lumaDsdPcm") },
+                                    { value: "1", label: "DoP" },
+                                    { value: "2", label: t("options.lumaDsdNative") },
+                                ]}
+                                onChange={value => luma.setDsdMode(Number(value))}
+                            />
+                        </Row>
+                    )}
+                    {!essentials && luma.backend !== 0 && luma.dsdMode === 0 && (
                         <Row sub option={OPT_LUMA_RATE_MODE}>
                             <Segmented
                                 value={String(luma.rateMode)}
@@ -129,7 +136,7 @@ const LumaAudioEngineGroup: React.FC = () => {
                             />
                         </Row>
                     )}
-                    {luma.dsdMode === 0 && (
+                    {!essentials && luma.dsdMode === 0 && (
                         <Row sub option={OPT_LUMA_PCM_RATE}>
                             <Select
                                 value={String(luma.pcmRate)}

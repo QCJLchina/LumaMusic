@@ -16,7 +16,6 @@ const {
         releaseChannel: {
             updaterChannel: string | null;
             updateEnabled: boolean;
-            rollingReleaseTag: string | null;
         },
         github: { owner: string; repo: string },
     ) => Record<string, unknown> | null;
@@ -24,7 +23,6 @@ const {
         releaseChannel: {
             updaterChannel: string | null;
             updateEnabled: boolean;
-            rollingReleaseTag: string | null;
         },
         github: { owner: string; repo: string },
     ) => { format: string; url: string } | null;
@@ -34,7 +32,6 @@ const {
         updaterChannel: string | null;
         allowPrerelease: boolean;
         updateEnabled: boolean;
-        rollingReleaseTag: string | null;
     };
 };
 
@@ -48,39 +45,18 @@ describe('release update channels', () => {
     });
 
     it.each([
-        ['0.7.0', 'realeco', 'latest', false],
-        ['0.7.0-beta.123', 'limo', 'beta', true],
-        ['0.7.0-alpha.123', 'cielo', 'alpha', true],
-    ])('maps %s to the %s lane', (version, id, updaterChannel, allowPrerelease) => {
-        expect(resolveReleaseChannel(version)).toMatchObject({ id, updaterChannel, allowPrerelease });
+        ['0.7.0', 'realeco'],
+        ['0.7.0-beta.123', 'limo'],
+        ['0.7.0-alpha.123', 'cielo'],
+    ])('uses stable updates for %s including legacy %s builds', (version, channel) => {
+        const stable = { id: 'realeco', updaterChannel: 'latest', allowPrerelease: false };
+        expect(resolveReleaseChannel(version)).toMatchObject(stable);
+        expect(resolveReleaseChannel(version, channel)).toMatchObject(stable);
+        const releases = 'https://github.com/QCJLchina/LumaMusic/releases';
+        expect(getReleaseUrl(channel, '2.0.1', releases)).toBe(releases + '/tag/v2.0.1');
     });
 
-    it('opens rolling prereleases instead of manufacturing a semver tag', () => {
-        const releasesUrl = 'https://github.com/QCJLchina/LumaMusic/releases';
-
-        expect(getReleaseUrl('limo', '0.7.0-beta.123', releasesUrl)).toBe(`${releasesUrl}/tag/limo`);
-        expect(getReleaseUrl('cielo', '0.7.0-alpha.123', releasesUrl)).toBe(`${releasesUrl}/tag/cielo`);
-        expect(getReleaseUrl('realeco', '0.7.0', releasesUrl)).toBe(`${releasesUrl}/tag/v0.7.0`);
-    });
-
-    it('reads rolling prerelease metadata directly instead of using the GitHub release feed', () => {
-        const github = { owner: 'QCJLchina', repo: 'LumaMusic' };
-
-        expect(getUpdateProviderConfig(resolveReleaseChannel('0.7.0-beta.123', 'limo'), github)).toEqual({
-            provider: 'generic',
-            url: 'https://github.com/QCJLchina/LumaMusic/releases/download/limo/',
-            channel: 'beta',
-            useMultipleRangeRequest: false,
-        });
-        expect(getUpdateProviderConfig(resolveReleaseChannel('0.7.0-alpha.123', 'cielo'), github)).toEqual({
-            provider: 'generic',
-            url: 'https://github.com/QCJLchina/LumaMusic/releases/download/cielo/',
-            channel: 'alpha',
-            useMultipleRangeRequest: false,
-        });
-    });
-
-    it('restores the GitHub provider after switching back to Realeco', () => {
+    it('uses the stable GitHub provider', () => {
         expect(getUpdateProviderConfig(
             resolveReleaseChannel('0.7.0', 'realeco'),
             { owner: 'QCJLchina', repo: 'LumaMusic' },
@@ -92,7 +68,7 @@ describe('release update channels', () => {
         });
     });
 
-    it('builds discovery endpoints for stable and rolling channels', () => {
+    it('uses the stable discovery endpoint even for legacy builds', () => {
         const github = { owner: 'QCJLchina', repo: 'LumaMusic' };
 
         expect(getUpdateDiscoveryConfig(resolveReleaseChannel('0.7.3', 'realeco'), github)).toEqual({
@@ -101,7 +77,7 @@ describe('release update channels', () => {
         });
         expect(getUpdateDiscoveryConfig(resolveReleaseChannel('0.7.4-beta.1', 'limo'), github)).toEqual({
             format: 'yaml',
-            url: 'https://github.com/QCJLchina/LumaMusic/releases/download/limo/beta.yml',
+            url: 'https://github.com/QCJLchina/LumaMusic/releases/latest/download/latest.yml',
         });
     });
 

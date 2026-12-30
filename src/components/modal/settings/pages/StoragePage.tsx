@@ -26,7 +26,7 @@ const CACHE_LIMITS_GB = [1, 2, 5, 10, 20, 50, 0];
 
 const StoragePage: React.FC = () => {
     const { t } = useTranslation();
-    const { isElectron, viewProps } = useSettingsPage();
+    const { essentials, isElectron, viewProps } = useSettingsPage();
     const { isDaylight } = useSettingsKitTheme();
     const { cacheDirectory, cacheDirectoryIsDefault, cacheDirectoryStatus, cacheSizes, isCleaning, mediaCount, onChooseCacheDirectory, onClear } = viewProps.storage;
     const mediaCacheEnabled = useAudioSettingsStore(state => state.enableMediaCache);
@@ -73,45 +73,54 @@ const StoragePage: React.FC = () => {
                 )}
                 <Row label={t('options.cachedSongsCount')}>
                     <Value>{mediaCount} · {cacheSizes.media}</Value>
+                    {essentials && (
+                        <Button onClick={() => onClear('media')} disabled={isCleaning === 'media'}>
+                            {isCleaning === 'media' ? t('options.cacheClearing') : t('ui.clear')}
+                        </Button>
+                    )}
                 </Row>
             </Group>
 
-            <Group
-                def={CACHES}
-                action={(
-                    <Button variant="quiet" onClick={() => setClearingAll('asking')} disabled={clearingAll === 'running'}>
-                        {clearingAll === 'running' ? t('options.cacheClearing') : t('options.clearAll')}
-                    </Button>
-                )}
-            >
-                {CACHE_ROWS.map(({ category, option }) => (
-                    <Row key={category} option={option}>
-                        <Value>{cacheSizes[category]}</Value>
-                        {category === 'lyrics' && (
-                            // Named for the Ponder hint of the lyric export, which finds its entry by this attribute.
-                            <span data-ponder-lyric-export-settings-entry className="contents">
-                                <Button
-                                    onClick={() => {
-                                        openCommandPaletteCommand(LYRIC_EXPORT_COMMAND_ID);
-                                        closeSettings();
-                                    }}
-                                >
-                                    {t('lyricExport.settingsEntry')}
-                                </Button>
-                            </span>
-                        )}
-                        <Button onClick={() => onClear(category)} disabled={isCleaning === category}>
-                            {isCleaning === category ? t('options.cacheClearing') : t('ui.clear')}
+            {!essentials && (
+                <Group
+                    def={CACHES}
+                    action={(
+                        <Button variant="quiet" onClick={() => setClearingAll('asking')} disabled={clearingAll === 'running'}>
+                            {clearingAll === 'running' ? t('options.cacheClearing') : t('options.clearAll')}
                         </Button>
-                    </Row>
-                ))}
-            </Group>
+                    )}
+                >
+                    {CACHE_ROWS.map(({ category, option }) => (
+                        <Row key={category} option={option}>
+                            <Value>{cacheSizes[category]}</Value>
+                            {category === 'lyrics' && (
+                                // Named for the Ponder hint of the lyric export, which finds its entry by this attribute.
+                                <span data-ponder-lyric-export-settings-entry className="contents">
+                                    <Button
+                                        onClick={() => {
+                                            openCommandPaletteCommand(LYRIC_EXPORT_COMMAND_ID);
+                                            closeSettings();
+                                        }}
+                                    >
+                                        {t('lyricExport.settingsEntry')}
+                                    </Button>
+                                </span>
+                            )}
+                            <Button onClick={() => onClear(category)} disabled={isCleaning === category}>
+                                {isCleaning === category ? t('options.cacheClearing') : t('ui.clear')}
+                            </Button>
+                        </Row>
+                    ))}
+                </Group>
+            )}
 
             <FolderWatchGroup />
 
-            <FoldedGroup def={BACKUP}>
-                <ConfigTransferRows />
-            </FoldedGroup>
+            {!essentials && (
+                <FoldedGroup def={BACKUP}>
+                    <ConfigTransferRows />
+                </FoldedGroup>
+            )}
 
             <ConfirmDialog
                 isOpen={clearingAll === 'asking'}

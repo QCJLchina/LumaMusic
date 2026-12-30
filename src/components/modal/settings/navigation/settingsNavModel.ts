@@ -112,3 +112,14 @@ export const flattenSettingsNavItems = (groups: SettingsNavGroup[]): SettingsNav
 export const findSettingsNavItem = (groups: SettingsNavGroup[], id: SettingsSectionId): SettingsNavItem | undefined => (
     flattenSettingsNavItems(groups).find(item => item.id === id)
 );
+
+// Keep the full catalog for search and deep links, even in the short navigation.
+const CORE_SECTIONS: SettingsSectionId[] = ['playback', 'lyrics', 'appearance', 'storage', 'general'];
+
+export const isCoreSection = (id: SettingsSectionId) => CORE_SECTIONS.includes(id);
+
+export const coreSettingsGroups = (groups: SettingsNavGroup[]): SettingsNavGroup[] => [{
+    id: 'core',
+    label: '',
+    items: CORE_SECTIONS.flatMap(id => findSettingsNavItem(groups, id) ?? []),
+}];

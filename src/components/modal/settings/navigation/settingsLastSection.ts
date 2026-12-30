@@ -12,7 +12,7 @@ import { SETTINGS_NAV_GROUP_SPECS, type SettingsSectionId } from './settingsNavM
 
 export const SETTINGS_LAST_SECTION_STORAGE_KEY = 'folia_settings_last_section';
 
-export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = 'appearance';
+export const DEFAULT_SETTINGS_SECTION: SettingsSectionId = 'playback';
 
 /** The slice of Storage this module touches; tests pass a plain object. */
 export type SettingsSectionStorage = Pick<Storage, 'getItem' | 'setItem'>;

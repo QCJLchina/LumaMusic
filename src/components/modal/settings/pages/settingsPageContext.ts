@@ -34,12 +34,13 @@ export type ElectronSettingsState = {
     USE_SYSTEM_PROXY_FOR_AI: boolean;
     ENABLE_UPDATE_CHECK: boolean;
     ENABLE_AUTO_UPDATE: boolean;
-    UPDATE_CHANNEL: 'realeco' | 'limo' | 'cielo' | 'internal';
+    UPDATE_CHANNEL: 'realeco' | 'internal';
     STAGE_MODE_SOURCE: string;
     DISCORD_RICH_PRESENCE_ENABLED: boolean;
 };
 
 export type SettingsPageContextValue = {
+    essentials?: boolean;
     /** Running in the desktop app. */
     isElectron: boolean;
     /** Theme state and actions that the app shell owns. */
@@ -152,9 +153,6 @@ export type SettingsPageContextValue = {
                 onClearAiApiKey: (key: AiApiKeyName) => Promise<void> | void;
                 onDownloadUpdate: () => Promise<void> | void;
                 onInstallUpdate: () => Promise<void> | void;
-                onOpenBaiduDownload: () => Promise<void> | void;
-                onOpenChinaDownload: () => Promise<void> | void;
-                onUpdateChannelChange: (channel: 'realeco' | 'limo' | 'cielo') => Promise<void> | void;
                 onSaveElectronSettings: () => Promise<void> | void;
                 onToggleAutoUpdate: () => Promise<void> | void;
                 onToggleUpdateCheck: () => Promise<void> | void;

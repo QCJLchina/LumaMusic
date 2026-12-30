@@ -8,23 +8,6 @@ const RELEASE_CHANNELS = {
     updaterChannel: 'latest',
     allowPrerelease: false,
     updateEnabled: true,
-    rollingReleaseTag: null,
-  },
-  limo: {
-    id: 'limo',
-    label: 'Limo',
-    updaterChannel: 'beta',
-    allowPrerelease: true,
-    updateEnabled: true,
-    rollingReleaseTag: 'limo',
-  },
-  cielo: {
-    id: 'cielo',
-    label: 'Cielo',
-    updaterChannel: 'alpha',
-    allowPrerelease: true,
-    updateEnabled: true,
-    rollingReleaseTag: 'cielo',
   },
   internal: {
     id: 'internal',
@@ -32,7 +15,6 @@ const RELEASE_CHANNELS = {
     updaterChannel: null,
     allowPrerelease: false,
     updateEnabled: false,
-    rollingReleaseTag: null,
   },
 };
 
@@ -40,45 +22,20 @@ function normalizeReleaseChannel(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function resolveReleaseChannel(version, declaredChannel) {
-  const declared = normalizeReleaseChannel(declaredChannel);
-  if (RELEASE_CHANNELS[declared]) {
-    return RELEASE_CHANNELS[declared];
-  }
-
-  const normalizedVersion = typeof version === 'string' ? version.toLowerCase() : '';
-  if (/-alpha(?:[.\-]|$)/.test(normalizedVersion)) {
-    return RELEASE_CHANNELS.cielo;
-  }
-  if (/-beta(?:[.\-]|$)/.test(normalizedVersion)) {
-    return RELEASE_CHANNELS.limo;
-  }
-  return RELEASE_CHANNELS.realeco;
+function resolveReleaseChannel(_version, declaredChannel) {
+  return normalizeReleaseChannel(declaredChannel) === 'internal'
+    ? RELEASE_CHANNELS.internal
+    : RELEASE_CHANNELS.realeco;
 }
 
-function getReleaseUrl(channel, version, releasesUrl) {
-  const release = resolveReleaseChannel(version, channel);
-  if (release.rollingReleaseTag) {
-    return `${releasesUrl}/tag/${release.rollingReleaseTag}`;
-  }
-
+function getReleaseUrl(_channel, version, releasesUrl) {
   const normalizedVersion = typeof version === 'string' ? version.trim().replace(/^v/i, '') : '';
   return normalizedVersion ? `${releasesUrl}/tag/v${normalizedVersion}` : releasesUrl;
 }
 
-// Builds a provider configuration that can read rolling prerelease assets without GitHub's release-feed selection.
 function getUpdateProviderConfig(releaseChannel, github) {
   if (!releaseChannel?.updateEnabled) {
     return null;
-  }
-
-  if (releaseChannel.rollingReleaseTag) {
-    return {
-      provider: 'generic',
-      url: `https://github.com/${github.owner}/${github.repo}/releases/download/${releaseChannel.rollingReleaseTag}/`,
-      channel: releaseChannel.updaterChannel,
-      useMultipleRangeRequest: false,
-    };
   }
 
   return {
@@ -94,13 +51,6 @@ function getUpdateDiscoveryConfig(releaseChannel, github) {
     return null;
   }
 
-  if (releaseChannel.rollingReleaseTag) {
-    return {
-      format: 'yaml',
-      url: `https://github.com/${github.owner}/${github.repo}/releases/download/${releaseChannel.rollingReleaseTag}/${releaseChannel.updaterChannel}.yml`,
-    };
-  }
-
   return {
     format: 'yaml',
     url: `https://github.com/${github.owner}/${github.repo}/releases/latest/download/${releaseChannel.updaterChannel}.yml`,
@@ -111,7 +61,7 @@ function normalizeVersion(value) {
   return typeof value === 'string' ? value.trim().replace(/^v/i, '') : '';
 }
 
-// Compares the stable and timestamped prerelease versions used by all three LumaMusic channels.
+// Compares the stable and timestamped prerelease versions from current and legacy builds.
 function compareVersions(leftValue, rightValue) {
   const parse = (value) => {
     const normalized = normalizeVersion(value).split('+', 1)[0];
