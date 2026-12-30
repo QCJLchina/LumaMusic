@@ -28,7 +28,6 @@ const O = {
     titlebarButtons: option(LAUNCH, 'alwaysShowMainWindowTitlebar', 'options.alwaysShowMainWindowTitlebar'),
     updateCheck: option(UPDATE, 'enableUpdateCheck', 'options.enableUpdateCheck'),
     autoUpdate: option(UPDATE, 'enableAutoUpdate', 'options.enableAutoUpdate'),
-    updateChannel: option(UPDATE, 'updateChannel', 'options.updateChannel'),
     ponderHints: option(PONDER, 'ponderHintVisibility', 'options.ponderHints'),
     ponderTouchButton: option(PONDER, 'ponderTouchButton', 'options.ponderTouchButton'),
 };
@@ -113,9 +112,7 @@ const GeneralPage: React.FC = () => {
                     foot={!isInternalBuild && updateStatus?.repository && (
                         <span className="break-words">
                             {t('options.updateSource', { repository: updateStatus.repository })}
-                            {essentials && electronSettings.UPDATE_CHANNEL === 'realeco' && (
-                                <> · {t('options.updateChannelRealeco')}</>
-                            )}
+                            {' · '}{t('options.updateChannelRealeco')}
                             {updateStatus.status === 'error' && !updateStatus.availableVersion && (
                                 <span className="block">{t('options.updateSourceUnavailable')}</span>
                             )}
@@ -143,21 +140,6 @@ const GeneralPage: React.FC = () => {
                             <Toggle checked={electronSettings.ENABLE_AUTO_UPDATE && autoUpdateSupported} onChange={() => void update.onToggleAutoUpdate()} />
                         </Row>
                     </Reveal>
-                    {(!essentials || electronSettings.UPDATE_CHANNEL !== 'realeco') && (
-                        <Row option={O.updateChannel} disabled={isInternalBuild}>
-                            <Select
-                                value={electronSettings.UPDATE_CHANNEL}
-                                options={isInternalBuild
-                                    ? [{ value: 'internal', label: t('options.updateChannelInternal') }]
-                                    : [
-                                        { value: 'realeco', label: t('options.updateChannelRealeco') },
-                                        { value: 'limo', label: t('options.updateChannelLimo') },
-                                        { value: 'cielo', label: t('options.updateChannelCielo') },
-                                    ]}
-                                onChange={channel => void update.onUpdateChannelChange(channel as 'realeco' | 'limo' | 'cielo')}
-                            />
-                        </Row>
-                    )}
                 </Group>
             )}
 

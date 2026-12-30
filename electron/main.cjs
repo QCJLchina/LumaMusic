@@ -3803,15 +3803,8 @@ function getPackagedReleaseChannel() {
 }
 
 function getCurrentReleaseChannel() {
-  return resolveReleaseChannel(
-    app.getVersion(),
-    store.get(UPDATE_CHANNEL_SETTING_KEY) || getPackagedReleaseChannel(),
-  );
-}
-
-function normalizeUpdateChannelSelection(value) {
-  const channel = typeof value === 'string' ? value.trim().toLowerCase() : '';
-  return channel === 'realeco' || channel === 'limo' || channel === 'cielo' ? channel : null;
+  // Ignore legacy channel preferences, including on installations upgraded from preview builds.
+  return resolveReleaseChannel(app.getVersion(), getPackagedReleaseChannel());
 }
 
 function getUpdateCheckSupportReason() {
@@ -6305,11 +6298,7 @@ ipcMain.handle('save-settings', (event, key, value) => {
 
   let nextValue = value;
   if (key === UPDATE_CHANNEL_SETTING_KEY) {
-    const channel = normalizeUpdateChannelSelection(value);
-    if (!channel) {
-      return getPublicSettings();
-    }
-    nextValue = channel;
+    return getPublicSettings();
   }
   if (key === GPU_PREFERENCE_SETTING_KEY) {
     if (normalizeGpuPreference(value) !== value) {
@@ -6455,30 +6444,6 @@ ipcMain.handle('save-settings', (event, key, value) => {
     publishUpdateStatus();
     if (Boolean(nextValue) && updateState.availableVersion) {
       downloadAvailableUpdate().catch((error) => {
-        setUpdateState({
-          status: 'error',
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-    }
-  }
-
-  if (key === UPDATE_CHANNEL_SETTING_KEY) {
-    const updater = ensureAutoUpdater();
-    if (updater) {
-      configureAutoUpdaterChannel(updater);
-    }
-
-    setUpdateState({
-      status: getUpdateCheckEnabled() && isUpdateCheckSupported() ? 'idle' : 'unsupported',
-      availableVersion: null,
-      updateUrl: FOLIA_RELEASES_URL,
-      error: null,
-      downloadProgress: null,
-    });
-
-    if (getUpdateCheckEnabled() && isPackagedUpdateRuntime() && isUpdateCheckSupported()) {
-      checkForUpdates().catch((error) => {
         setUpdateState({
           status: 'error',
           error: error instanceof Error ? error.message : String(error),

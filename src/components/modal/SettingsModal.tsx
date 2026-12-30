@@ -21,7 +21,7 @@ import { kitMotionTokens, useKitReducedMotion } from './settings/kit/motion';
 import { parseNumberText } from './settings/kit/numberText';
 import { SETTINGS_PAGES, SETTINGS_PAGE_OPTIONS } from './settings/pages';
 import HelpPage from './settings/pages/HelpPage';
-import { SettingsPageContext, type CacheCategory, type SettingsPageContextValue } from './settings/pages/settingsPageContext';
+import { SettingsPageContext, type ElectronSettingsState, type CacheCategory, type SettingsPageContextValue } from './settings/pages/settingsPageContext';
 import ReleaseNotesDialog from './ReleaseNotesDialog';
 import type { LyricData } from '../../types';
 import { type SettingsModalState, type SettingsSubviewId, type VisualizerSettingsSection } from '../../stores/useSettingsModalStore';
@@ -106,13 +106,7 @@ interface SettingsModalProps {
     customTheme?: DualTheme | null;
 }
 
-const DEFAULT_UPDATE_CHANNEL: 'realeco' | 'limo' | 'cielo' | 'internal' = __APP_RELEASE_CHANNEL__ === 'limo'
-    ? 'limo'
-    : __APP_RELEASE_CHANNEL__ === 'cielo'
-        ? 'cielo'
-        : __APP_RELEASE_CHANNEL__ === 'internal'
-            ? 'internal'
-            : 'realeco';
+const DEFAULT_UPDATE_CHANNEL = __APP_RELEASE_CHANNEL__ === 'internal' ? 'internal' : 'realeco';
 
 // Synchronous on purpose: the first render has to know which sections exist before the isElectron state below settles.
 const hasElectronBridge = () => typeof window !== 'undefined' && Boolean((window as any).electron);
@@ -383,7 +377,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     // Electron Settings State
     // Seeded synchronously so a remembered desktop/mods section has its title on the first frame; the effect below still confirms it.
     const [isElectron, setIsElectron] = useState(hasElectronBridge);
-    const [electronSettings, setElectronSettings] = useState({
+    const [electronSettings, setElectronSettings] = useState<ElectronSettingsState>({
         GEMINI_API_KEY: '',
         // Blank: the default model, worked out when the request is made (nothing is written back).
         GEMINI_API_MODEL: '',
@@ -542,7 +536,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             await (window as any).electron.saveSettings('USE_SYSTEM_PROXY_FOR_AI', electronSettings.USE_SYSTEM_PROXY_FOR_AI);
             await (window as any).electron.saveSettings('ENABLE_UPDATE_CHECK', electronSettings.ENABLE_UPDATE_CHECK);
             await (window as any).electron.saveSettings('ENABLE_AUTO_UPDATE', electronSettings.ENABLE_AUTO_UPDATE);
-            await (window as any).electron.saveSettings('UPDATE_CHANNEL', electronSettings.UPDATE_CHANNEL);
             const savedSettings = await (window as any).electron.saveSettings('DISCORD_RICH_PRESENCE_ENABLED', electronSettings.DISCORD_RICH_PRESENCE_ENABLED);
             const configuredKeys = savedSettings?.AI_API_KEYS_CONFIGURED;
             setSavedElectronAiCredentials({
@@ -628,21 +621,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             setUpdateStatus(status);
         }
     };
-
-    const handleUpdateChannelChange = async (channel: 'realeco' | 'limo' | 'cielo') => {
-        if (!window.electron?.saveSettings) {
-            return;
-        }
-
-        setElectronSettings((current) => ({ ...current, UPDATE_CHANNEL: channel }));
-        await window.electron.saveSettings('UPDATE_CHANNEL', channel);
-
-        const status = await window.electron.getUpdateStatus?.();
-        if (status) {
-            setUpdateStatus(status);
-        }
-    };
-
 
     const handleCheckForUpdates = async () => {
         if (!window.electron?.checkForUpdates) {
@@ -1109,7 +1087,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     onClearAiApiKey: handleClearAiApiKey,
                     onDownloadUpdate: handleDownloadUpdate,
                     onInstallUpdate: handleInstallUpdate,
-                    onUpdateChannelChange: handleUpdateChannelChange,
                     onSaveElectronSettings: saveElectronSettings,
                     onToggleAutoUpdate: handleToggleAutoUpdate,
                     onToggleUpdateCheck: handleToggleUpdateCheck,
